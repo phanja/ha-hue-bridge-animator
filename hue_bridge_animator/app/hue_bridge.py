@@ -242,8 +242,14 @@ def build_non_matching_steps(
 
     last_bulb = -1
     for _ in range(num_steps):
-        candidates = list(range(n_bulbs))
-        if n_bulbs > 1 and last_bulb in candidates:
+        if n_bulbs > n_colors:
+            # Only change a bulb whose color appears 2+ times so every color stays visible.
+            candidates = [i for i in range(n_bulbs) if state.count(state[i]) >= 2]
+            if not candidates:
+                candidates = list(range(n_bulbs))
+        else:
+            candidates = list(range(n_bulbs))
+        if len(candidates) > 1 and last_bulb in candidates:
             candidates.remove(last_bulb)
         b_idx = random.choice(candidates)
         last_bulb = b_idx
