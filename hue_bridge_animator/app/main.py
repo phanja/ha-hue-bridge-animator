@@ -75,7 +75,12 @@ async def api_status() -> dict[str, Any]:
 
     try:
         info = await get_lights_and_rooms(bridge_ip, app_key)
-        return {"paired": True, "bridge_ip": bridge_ip, **info}
+        return {
+            "paired": True,
+            "bridge_ip": bridge_ip,
+            "last_deploy": cfg.get("last_deploy"),
+            **info,
+        }
     except Exception as exc:
         return {"paired": True, "bridge_ip": bridge_ip, "error": str(exc)}
 
@@ -121,6 +126,8 @@ async def api_deploy(req: DeployRequest) -> dict[str, Any]:
             num_steps=req.num_steps,
             mode=req.mode,
         )
+        cfg["last_deploy"] = req.model_dump()
+        save_config(cfg)
         return {"ok": True, **result}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

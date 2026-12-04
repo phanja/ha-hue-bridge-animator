@@ -346,8 +346,53 @@
         : `Paired (${data.deployed_rules} rules)`;
       badge.className = data.active ? "badge on" : "badge";
 
+      const hadLights = lights.length > 0;
       const selectedMap = new Map(lights.map(l => [l.id, !!l.selected]));
-      lights = (data.lights || []).map(l => ({ ...l, selected: selectedMap.get(l.id) || false }));
+      let nextLights = (data.lights || []).map(l => ({ ...l, selected: selectedMap.get(l.id) || false }));
+
+      if (!hadLights && data.last_deploy) {
+        const saved = data.last_deploy;
+        const order = saved.light_ids || [];
+        const byId = new Map(nextLights.map(l => [l.id, l]));
+        const ordered = [];
+        order.forEach(id => {
+          if (byId.has(id)) {
+            const item = byId.get(id);
+            item.selected = true;
+            ordered.push(item);
+            byId.delete(id);
+          }
+        });
+        byId.forEach(item => ordered.push(item));
+        nextLights = ordered;
+
+        if (saved.interval_seconds != null) document.getElementById("interval").value = saved.interval_seconds;
+        if (saved.fade_seconds != null) document.getElementById("fade").value = saved.fade_seconds;
+        if (saved.num_steps != null) document.getElementById("steps").value = saved.num_steps;
+        if (saved.mode) document.getElementById("mode").value = saved.mode;
+        if (saved.snap_red_blue != null) document.getElementById("snapRedBlue").checked = saved.snap_red_blue;
+        if (Array.isArray(saved.colors) && saved.colors.length >= 2) {
+          palette = saved.colors.map(c => ({
+            ...c,
+            hex: c.hex || `hsl(${c.hue_deg}, ${c.sat_pct}%, 50%)`,
+          }));
+          renderPalette();
+        }
+      } else if (hadLights) {
+        // Keep current UI order on subsequent refreshes
+        const byId = new Map(nextLights.map(l => [l.id, l]));
+        const kept = [];
+        lights.forEach(old => {
+          if (byId.has(old.id)) {
+            kept.push(byId.get(old.id));
+            byId.delete(old.id);
+          }
+        });
+        byId.forEach(item => kept.push(item));
+        nextLights = kept;
+      }
+
+      lights = nextLights;
       rooms = data.rooms || [];
 
       const sel = document.getElementById("roomSelect");
