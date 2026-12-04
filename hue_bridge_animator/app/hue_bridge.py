@@ -395,6 +395,19 @@ async def apply_v2_effect(
     return {"updated": updated, "skipped": skipped, "effect": effect, "speed": speed_clamped}
 
 
+async def _find_group_for_lights(
+    client: httpx.AsyncClient, app_key: str, light_ids: list[str]
+) -> str | None:
+    """Find the Room/Zone group ID on the Bridge that contains all selected lights."""
+    groups = (await client.get(f"/api/{app_key}/groups")).json()
+    target = set(light_ids)
+    for gtype in ("Room", "Zone"):
+        for gid, gdata in groups.items():
+            if gdata.get("type") == gtype and target.issubset(set(gdata.get("lights", []))):
+                return str(gid)
+    return None
+
+
 async def deploy_animation_to_bridge(
     bridge_ip: str,
     app_key: str,
@@ -417,6 +430,7 @@ async def deploy_animation_to_bridge(
 
     async with _client(bridge_ip) as client:
         flag_id, step_id = await _find_or_create_sensors(client, app_key)
+        group_id = await _find_group_for_lights(client, app_key, light_ids)
 
         # Apply initial non-matching colors to all selected bulbs.
         for b_idx, c_idx in enumerate(initial):
@@ -442,17 +456,23 @@ async def deploy_animation_to_bridge(
             )
             trans = 0 if (snap_red_blue and is_red_blue) else default_trans
 
+            conditions = [
+                {"address": f"/sensors/{flag_id}/state/flag", "operator": "eq", "value": "true"},
+                {"address": f"/sensors/{step_id}/state/status", "operator": "eq", "value": str(k)},
+                {
+                    "address": f"/sensors/{step_id}/state/lastupdated",
+                    "operator": "ddx",
+                    "value": ddx_str,
+                },
+            ]
+            if group_id:
+                conditions.append(
+                    {"address": f"/groups/{group_id}/state/any_on", "operator": "eq", "value": "true"}
+                )
+
             rule_body = {
                 "name": f"{RULE_PREFIX}Step_{k}",
-                "conditions": [
-                    {"address": f"/sensors/{flag_id}/state/flag", "operator": "eq", "value": "true"},
-                    {"address": f"/sensors/{step_id}/state/status", "operator": "eq", "value": str(k)},
-                    {
-                        "address": f"/sensors/{step_id}/state/lastupdated",
-                        "operator": "ddx",
-                        "value": ddx_str,
-                    },
-                ],
+                "conditions": conditions,
                 "actions": [
                     {
                         "address": f"/lights/{lid}/state",
@@ -479,12 +499,36 @@ async def deploy_animation_to_bridge(
                 raise RuntimeError(res_json[0]["error"].get("description", "Rule creation failed"))
             created_rules += 1
 
+        if group_id:
+            resume_rule = {
+                "name": f"{RULE_PREFIX}ResumeOnGroupOn",
+                "conditions": [
+                    {"address": f"/sensors/{flag_id}/state/flag", "operator": "eq", "value": "true"},
+                    {"address": f"/groups/{group_id}/state/any_on", "operator": "eq", "value": "true"},
+                    {"address": f"/groups/{group_id}/state/any_on", "operator": "dx"},
+                ],
+                "actions": [
+                    {
+                        "address": f"/sensors/{step_id}/state",
+                        "method": "PUT",
+                        "body": {"status": 0},
+                    }
+                ],
+            }
+            resp = await client.post(f"/api/{app_key}/rules", json=resume_rule)
+            resp.raise_for_status()
+            res_json = resp.json()
+            if isinstance(res_json, list) and res_json and "error" in res_json[0]:
+                raise RuntimeError(res_json[0]["error"].get("description", "Resume rule creation failed"))
+            created_rules += 1
+
         await client.put(f"/api/{app_key}/sensors/{flag_id}/state", json={"flag": True})
         await client.put(f"/api/{app_key}/sensors/{step_id}/state", json={"status": 0})
 
     return {
         "flag_sensor_id": flag_id,
         "step_sensor_id": step_id,
+        "group_id": group_id,
         "rules_created": created_rules,
         "interval_seconds": interval_seconds,
     }
