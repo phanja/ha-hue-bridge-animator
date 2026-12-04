@@ -114,6 +114,8 @@ class DeployRequest(BaseModel):
     light_ids: list[str]
     colors: list[ColorInput]
     interval_seconds: int = Field(default=7, ge=1, le=300)
+    min_interval_seconds: int | None = Field(default=None, ge=1, le=300)
+    max_interval_seconds: int | None = Field(default=None, ge=1, le=300)
     fade_seconds: float = Field(default=1.0, ge=0.0, le=10.0)
     snap_red_blue: bool = True
     num_steps: int = Field(default=20, ge=4, le=40)
@@ -193,6 +195,8 @@ async def api_deploy(req: DeployRequest) -> dict[str, Any]:
             light_ids=req.light_ids,
             colors=colors,
             interval_seconds=req.interval_seconds,
+            min_interval_seconds=req.min_interval_seconds,
+            max_interval_seconds=req.max_interval_seconds,
             fade_seconds=req.fade_seconds,
             snap_red_blue=req.snap_red_blue,
             num_steps=req.num_steps,

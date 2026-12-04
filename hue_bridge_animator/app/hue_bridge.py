@@ -467,6 +467,8 @@ async def deploy_animation_to_bridge(
     light_ids: list[str],
     colors: list[HueColor],
     interval_seconds: int = 7,
+    min_interval_seconds: int | None = None,
+    max_interval_seconds: int | None = None,
     fade_seconds: float = 1.0,
     snap_red_blue: bool = True,
     num_steps: int = 20,
@@ -477,7 +479,10 @@ async def deploy_animation_to_bridge(
     initial, steps = build_non_matching_steps(
         light_ids=light_ids, colors=colors, num_steps=num_steps, mode=mode
     )
-    ddx_str = _format_ddx(interval_seconds)
+    lo = min_interval_seconds if min_interval_seconds is not None else interval_seconds
+    hi = max_interval_seconds if max_interval_seconds is not None else interval_seconds
+    if lo > hi:
+        lo, hi = hi, lo
     default_trans = max(0, round(fade_seconds * 10))
     scene_map = scene_map or {}
 
@@ -538,6 +543,7 @@ async def deploy_animation_to_bridge(
                     },
                 }
 
+            step_ddx = _format_ddx(random.randint(lo, hi))
             rule_body = {
                 "name": f"{RULE_PREFIX}Step_{k}",
                 "conditions": [
@@ -546,7 +552,7 @@ async def deploy_animation_to_bridge(
                     {
                         "address": f"/sensors/{step_id}/state/lastupdated",
                         "operator": "ddx",
-                        "value": ddx_str,
+                        "value": step_ddx,
                     },
                 ],
                 "actions": [
@@ -573,4 +579,6 @@ async def deploy_animation_to_bridge(
         "step_sensor_id": step_id,
         "rules_created": created_rules,
         "interval_seconds": interval_seconds,
+        "min_interval_seconds": lo,
+        "max_interval_seconds": hi,
     }

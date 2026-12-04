@@ -146,8 +146,12 @@
           </select>
         </div>
         <div class="field">
-          <label>Step Interval (seconds)</label>
-          <input id="interval" type="number" min="1" max="300" value="7" />
+          <label>Min Interval (seconds)</label>
+          <input id="minInterval" type="number" min="1" max="300" value="5" />
+        </div>
+        <div class="field">
+          <label>Max Interval (seconds)</label>
+          <input id="maxInterval" type="number" min="1" max="300" value="12" />
         </div>
         <div class="field">
           <label>Fade Transition (seconds)</label>
@@ -418,7 +422,10 @@
         byId.forEach(item => ordered.push(item));
         nextLights = ordered;
 
-        if (saved.interval_seconds != null) document.getElementById("interval").value = saved.interval_seconds;
+        if (saved.min_interval_seconds != null) document.getElementById("minInterval").value = saved.min_interval_seconds;
+        else if (saved.interval_seconds != null) document.getElementById("minInterval").value = saved.interval_seconds;
+        if (saved.max_interval_seconds != null) document.getElementById("maxInterval").value = saved.max_interval_seconds;
+        else if (saved.interval_seconds != null) document.getElementById("maxInterval").value = saved.interval_seconds;
         if (saved.fade_seconds != null) document.getElementById("fade").value = saved.fade_seconds;
         if (saved.num_steps != null) document.getElementById("steps").value = saved.num_steps;
         if (saved.mode) document.getElementById("mode").value = saved.mode;
@@ -492,6 +499,8 @@
       if (!light_ids.length) return setLog("Select at least one bulb.", true);
       if (palette.length < 2) return setLog("Add at least 2 colors.", true);
 
+      const minInt = parseInt(document.getElementById("minInterval").value, 10);
+      const maxInt = parseInt(document.getElementById("maxInterval").value, 10);
       setLog("Writing rules to Hue Bridge...");
       const res = await fetch("./api/deploy", {
         method: "POST",
@@ -499,7 +508,9 @@
         body: JSON.stringify({
           light_ids,
           colors: palette,
-          interval_seconds: parseInt(document.getElementById("interval").value, 10),
+          interval_seconds: minInt,
+          min_interval_seconds: minInt,
+          max_interval_seconds: maxInt,
           fade_seconds: parseFloat(document.getElementById("fade").value),
           snap_red_blue: document.getElementById("snapRedBlue").checked,
           num_steps: parseInt(document.getElementById("steps").value, 10),
@@ -509,7 +520,7 @@
       });
       const data = await res.json();
       if (!res.ok) return setLog(data.detail || "Deploy failed", true);
-      setLog(`Deployed ${data.rules_created} autonomous rules to Hue Bridge (every ${data.interval_seconds}s).`);
+      setLog(`Deployed ${data.rules_created} autonomous rules to Hue Bridge (${data.min_interval_seconds}–${data.max_interval_seconds}s per step).`);
       await refreshStatus();
     }
 
