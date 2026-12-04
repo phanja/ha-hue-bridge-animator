@@ -243,6 +243,10 @@ def build_non_matching_steps(
         valid = [c for c in range(n_colors) if c not in forbidden]
         if not valid:
             valid = [c for c in range(n_colors) if c != cur_c]
+        if n_colors >= 4:
+            capped = [c for c in valid if state.count(c) < 2]
+            if capped:
+                valid = capped
         missing = [c for c in valid if c not in state]
         next_c = random.choice(missing if missing else valid)
 
