@@ -421,12 +421,12 @@ async def deploy_animation_to_bridge(
         # Apply initial non-matching colors to all selected bulbs.
         for b_idx, c_idx in enumerate(initial):
             col = colors[c_idx]
+            xy = _hsv_to_xy(col.hue_deg, col.sat_pct)
             await client.put(
                 f"/api/{app_key}/lights/{light_ids[b_idx]}/state",
                 json={
                     "on": True,
-                    "hue": col.hue_16,
-                    "sat": col.sat_8,
+                    "xy": [xy["x"], xy["y"]],
                     "effect": "none",
                     "transitiontime": 0,
                 },
@@ -442,6 +442,7 @@ async def deploy_animation_to_bridge(
             )
             trans = 0 if (snap_red_blue and is_red_blue) else default_trans
 
+            next_xy = _hsv_to_xy(next_col.hue_deg, next_col.sat_pct)
             rule_body = {
                 "name": f"{RULE_PREFIX}Step_{k}",
                 "conditions": [
@@ -458,8 +459,7 @@ async def deploy_animation_to_bridge(
                         "address": f"/lights/{lid}/state",
                         "method": "PUT",
                         "body": {
-                            "hue": next_col.hue_16,
-                            "sat": next_col.sat_8,
+                            "xy": [next_xy["x"], next_xy["y"]],
                             "effect": "none",
                             "transitiontime": trans,
                         },
