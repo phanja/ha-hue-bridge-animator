@@ -1,0 +1,146 @@
+"""FastAPI backend for the Hue Bridge Animator Home Assistant App."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from app.hue_bridge import (
+    HueColor,
+    clear_animator_rules,
+    deploy_animation_to_bridge,
+    discover_bridges,
+    get_lights_and_rooms,
+    load_config,
+    pair_bridge,
+    save_config,
+    set_animator_active,
+)
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+app = FastAPI(title="Hue Bridge Animator")
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+class PairRequest(BaseModel):
+    bridge_ip: str = Field(..., min_length=7)
+
+
+class ColorInput(BaseModel):
+    name: str
+    hue_deg: float
+    sat_pct: float = 90.0
+
+
+class DeployRequest(BaseModel):
+    light_ids: list[str]
+    colors: list[ColorInput]
+    interval_seconds: int = Field(default=7, ge=1, le=300)
+    fade_seconds: float = Field(default=1.0, ge=0.0, le=10.0)
+    snap_red_blue: bool = True
+    num_steps: int = Field(default=20, ge=4, le=40)
+    mode: str = Field(default="random")
+
+
+class ToggleRequest(BaseModel):
+    active: bool
+
+
+@app.get("/")
+async def index() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/status")
+async def api_status() -> dict[str, Any]:
+    cfg = load_config()
+    bridge_ip = cfg.get("bridge_ip")
+    app_key = cfg.get("app_key")
+    if not bridge_ip or not app_key:
+        return {"paired": False, "bridge_ip": bridge_ip}
+
+    try:
+        info = await get_lights_and_rooms(bridge_ip, app_key)
+        return {"paired": True, "bridge_ip": bridge_ip, **info}
+    except Exception as exc:
+        return {"paired": True, "bridge_ip": bridge_ip, "error": str(exc)}
+
+
+@app.get("/api/discover")
+async def api_discover() -> dict[str, Any]:
+    bridges = await discover_bridges()
+    return {"bridges": bridges}
+
+
+@app.post("/api/pair")
+async def api_pair(req: PairRequest) -> dict[str, Any]:
+    try:
+        app_key = await pair_bridge(req.bridge_ip.strip())
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    cfg = load_config()
+    cfg["bridge_ip"] = req.bridge_ip.strip()
+    cfg["app_key"] = app_key
+    save_config(cfg)
+    return {"paired": True, "bridge_ip": cfg["bridge_ip"]}
+
+
+@app.post("/api/deploy")
+async def api_deploy(req: DeployRequest) -> dict[str, Any]:
+    cfg = load_config()
+    bridge_ip = cfg.get("bridge_ip")
+    app_key = cfg.get("app_key")
+    if not bridge_ip or not app_key:
+        raise HTTPException(status_code=400, detail="Bridge not paired yet.")
+
+    colors = [HueColor(name=c.name, hue_deg=c.hue_deg, sat_pct=c.sat_pct) for c in req.colors]
+    try:
+        result = await deploy_animation_to_bridge(
+            bridge_ip=bridge_ip,
+            app_key=app_key,
+            light_ids=req.light_ids,
+            colors=colors,
+            interval_seconds=req.interval_seconds,
+            fade_seconds=req.fade_seconds,
+            snap_red_blue=req.snap_red_blue,
+            num_steps=req.num_steps,
+            mode=req.mode,
+        )
+        return {"ok": True, **result}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/toggle")
+async def api_toggle(req: ToggleRequest) -> dict[str, Any]:
+    cfg = load_config()
+    bridge_ip = cfg.get("bridge_ip")
+    app_key = cfg.get("app_key")
+    if not bridge_ip or not app_key:
+        raise HTTPException(status_code=400, detail="Bridge not paired yet.")
+    try:
+        await set_animator_active(bridge_ip, app_key, req.active)
+        return {"ok": True, "active": req.active}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/clear")
+async def api_clear() -> dict[str, Any]:
+    cfg = load_config()
+    bridge_ip = cfg.get("bridge_ip")
+    app_key = cfg.get("app_key")
+    if not bridge_ip or not app_key:
+        raise HTTPException(status_code=400, detail="Bridge not paired yet.")
+    try:
+        deleted = await clear_animator_rules(bridge_ip, app_key)
+        return {"ok": True, "deleted": deleted}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
