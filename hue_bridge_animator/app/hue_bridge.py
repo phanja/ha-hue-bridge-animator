@@ -274,6 +274,44 @@ def build_non_matching_steps(
         state[b_idx] = next_c
         steps.append((light_ids[b_idx], cur_c, next_c))
 
+    # Close the cycle back to `initial` via BFS when n_bulbs > n_colors so wrap-around preserves all invariants.
+    if n_bulbs > n_colors and tuple(state) != tuple(initial):
+        from collections import deque
+
+        start_t = tuple(state)
+        goal_t = tuple(initial)
+        q: deque[tuple[tuple[int, ...], list[tuple[int, int, int]]]] = deque([(start_t, [])])
+        visited = {start_t}
+        closing_path: list[tuple[int, int, int]] | None = None
+
+        while q:
+            cur_t, path = q.popleft()
+            if cur_t == goal_t:
+                closing_path = path
+                break
+            if len(path) >= 10:
+                continue
+            for bi in range(n_bulbs):
+                if cur_t.count(cur_t[bi]) < 2:
+                    continue
+                for nc in range(n_colors):
+                    if nc == cur_t[bi]:
+                        continue
+                    if bi > 0 and nc == cur_t[bi - 1]:
+                        continue
+                    if bi < n_bulbs - 1 and nc == cur_t[bi + 1]:
+                        continue
+                    nxt = list(cur_t)
+                    nxt[bi] = nc
+                    nxt_t = tuple(nxt)
+                    if nxt_t not in visited:
+                        visited.add(nxt_t)
+                        q.append((nxt_t, path + [(bi, cur_t[bi], nc)]))
+
+        if closing_path:
+            for bi, prev_c, nc in closing_path:
+                steps.append((light_ids[bi], prev_c, nc))
+
     return initial, steps
 
 
