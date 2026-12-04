@@ -1,5 +1,5 @@
 name: "Hue Bridge Animator"
-version: "0.3.3"
+version: "0.3.4"
 slug: "hue_bridge_animator"
 description: "Build and deploy autonomous color animations directly onto your local Philips Hue Bridge."
 arch:
@@ -11,6 +11,7 @@ arch:
 startup: services
 boot: auto
 init: false
+stdin: true
 ingress: true
 ingress_port: 8099
 panel_icon: "mdi:lightbulb-group"

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +29,52 @@ from app.hue_bridge import (
 
 STATIC_DIR = Path(__file__).parent / "static"
 
-app = FastAPI(title="Hue Bridge Animator")
+
+async def _stdin_listener() -> None:
+    """Listen for commands from Home Assistant's hassio.app_stdin service."""
+    loop = asyncio.get_running_loop()
+    while True:
+        line = await loop.run_in_executor(None, sys.stdin.readline)
+        if not line:
+            await asyncio.sleep(1.0)
+            continue
+        raw = line.strip()
+        if not raw:
+            continue
+        active: bool | None = None
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict) and "active" in parsed:
+                active = bool(parsed["active"])
+            elif isinstance(parsed, str):
+                active = parsed.lower() in ("start", "on", "true", "resume")
+            elif isinstance(parsed, bool):
+                active = parsed
+        except Exception:
+            active = raw.lower() in ("start", "on", "true", "resume")
+
+        if active is None:
+            continue
+        cfg = load_config()
+        bridge_ip = cfg.get("bridge_ip")
+        app_key = cfg.get("app_key")
+        if bridge_ip and app_key:
+            try:
+                await set_animator_active(bridge_ip, app_key, active)
+            except Exception as exc:
+                print(f"[stdin] Failed to set active={active}: {exc}", flush=True)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task = asyncio.create_task(_stdin_listener())
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
+app = FastAPI(title="Hue Bridge Animator", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
