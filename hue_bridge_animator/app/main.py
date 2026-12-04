@@ -118,6 +118,7 @@ class DeployRequest(BaseModel):
     snap_red_blue: bool = True
     num_steps: int = Field(default=20, ge=4, le=40)
     mode: str = Field(default="random")
+    scene_map: dict[str, dict[str, str]] = Field(default_factory=dict)
 
 
 class ToggleRequest(BaseModel):
@@ -196,6 +197,7 @@ async def api_deploy(req: DeployRequest) -> dict[str, Any]:
             snap_red_blue=req.snap_red_blue,
             num_steps=req.num_steps,
             mode=req.mode,
+            scene_map=req.scene_map,
         )
         cfg["last_deploy"] = req.model_dump()
         save_config(cfg)

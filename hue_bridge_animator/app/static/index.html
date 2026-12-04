@@ -164,6 +164,11 @@
         <span>Instant snap on Red ↔ Blue transitions (prevents purple fade)</span>
       </label>
 
+      <details style="margin: 12px 0;">
+        <summary style="cursor: pointer; color: var(--muted); font-size: 0.9rem;">Optional: Map Bulb + Color to a Hue Zone Scene (e.g. Underwater scenes)</summary>
+        <div id="sceneMapBox" style="margin-top: 10px; display: grid; gap: 8px;"></div>
+      </details>
+
       <div class="row">
         <button class="success" onclick="deploy()">Deploy &amp; Start on Bridge</button>
         <button class="secondary" onclick="toggleActive(true)">Resume</button>
@@ -213,6 +218,8 @@
   <script>
     let lights = [];
     let rooms = [];
+    let scenes = [];
+    let sceneMap = {};
     let palette = [
       { name: "Red", hue_deg: 0, sat_pct: 90, hex: "#ff1d1e" },
       { name: "Yellow", hue_deg: 50, sat_pct: 95, hex: "#ffe237" },
@@ -265,6 +272,7 @@
         ];
       }
       renderPalette();
+      renderSceneMap();
     }
 
     function addCustomColor() {
@@ -274,11 +282,13 @@
       palette.push({ name, hue_deg, sat_pct, hex });
       document.getElementById("customName").value = "";
       renderPalette();
+      renderSceneMap();
     }
 
     function removeColor(idx) {
       palette.splice(idx, 1);
       renderPalette();
+      renderSceneMap();
     }
 
     function renderPalette() {
@@ -305,7 +315,7 @@
         <div class="bulb-item">
           <label>
             <input type="checkbox" class="bulb-check" value="${l.id}" ${l.selected ? "checked" : ""}
-              onchange="lights[${idx}].selected = this.checked" />
+              onchange="lights[${idx}].selected = this.checked; renderSceneMap();" />
             <span>${l.name}</span>
             <span class="badge ${l.reachable ? "on" : ""}">${l.reachable ? "online" : "unreachable"}</span>
           </label>
@@ -324,6 +334,48 @@
       const set = new Set(room.lights);
       lights.forEach(l => { l.selected = set.has(l.id); });
       renderBulbs();
+      renderSceneMap();
+    }
+
+    function setSceneMapping(lid, colName, sid) {
+      if (!sceneMap[lid]) sceneMap[lid] = {};
+      if (sid) sceneMap[lid][colName] = sid;
+      else delete sceneMap[lid][colName];
+    }
+
+    function renderSceneMap() {
+      const box = document.getElementById("sceneMapBox");
+      if (!box) return;
+      const selected = lights.filter(l => l.selected);
+      if (!selected.length || !scenes.length) {
+        box.innerHTML = `<span class="sub">Select bulbs above to map Zone scenes.</span>`;
+        return;
+      }
+      box.innerHTML = selected.map(l => {
+        const matchingScenes = scenes.filter(s => (s.lights || []).includes(l.id));
+        if (!matchingScenes.length) return "";
+        const rows = palette.map(c => {
+          const cur = (sceneMap[l.id] || {})[c.name] || "";
+          const opts = matchingScenes.map(s =>
+            `<option value="${s.id}" ${s.id === cur ? "selected" : ""}>${s.name}</option>`
+          ).join("");
+          return `
+            <div class="row" style="justify-content: space-between; font-size: 0.85rem;">
+              <span>${c.name}</span>
+              <select onchange="setSceneMapping('${l.id}', '${c.name.replace(/'/g, "\\'")}', this.value)">
+                <option value="">Direct xy color (default)</option>
+                ${opts}
+              </select>
+            </div>
+          `;
+        }).join("");
+        return `
+          <div style="border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: #141920;">
+            <strong style="font-size: 0.9rem;">${l.name}</strong>
+            <div style="display: grid; gap: 6px; margin-top: 6px;">${rows}</div>
+          </div>
+        `;
+      }).join("");
     }
 
     async function refreshStatus() {
@@ -371,6 +423,7 @@
         if (saved.num_steps != null) document.getElementById("steps").value = saved.num_steps;
         if (saved.mode) document.getElementById("mode").value = saved.mode;
         if (saved.snap_red_blue != null) document.getElementById("snapRedBlue").checked = saved.snap_red_blue;
+        if (saved.scene_map) sceneMap = saved.scene_map;
         if (Array.isArray(saved.colors) && saved.colors.length >= 2) {
           palette = saved.colors.map(c => ({
             ...c,
@@ -394,12 +447,14 @@
 
       lights = nextLights;
       rooms = data.rooms || [];
+      scenes = data.scenes || [];
 
       const sel = document.getElementById("roomSelect");
       sel.innerHTML = `<option value="">Quick-select Room / Zone...</option>` +
         rooms.map(r => `<option value="${r.id}">${r.name} (${r.type})</option>`).join("");
 
       renderBulbs();
+      renderSceneMap();
     }
 
     async function discover() {
@@ -449,6 +504,7 @@
           snap_red_blue: document.getElementById("snapRedBlue").checked,
           num_steps: parseInt(document.getElementById("steps").value, 10),
           mode: document.getElementById("mode").value,
+          scene_map: sceneMap,
         }),
       });
       const data = await res.json();

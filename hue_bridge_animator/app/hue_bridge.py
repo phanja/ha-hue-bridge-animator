@@ -132,19 +132,21 @@ async def pair_bridge(bridge_ip: str) -> str:
 
 async def get_lights_and_rooms(bridge_ip: str, app_key: str) -> dict[str, Any]:
     async with _client(bridge_ip) as client:
-        lights_r, groups_r, sensors_r, rules_r = (
+        lights_r, groups_r, sensors_r, rules_r, scenes_r = (
             await client.get(f"/api/{app_key}/lights"),
             await client.get(f"/api/{app_key}/groups"),
             await client.get(f"/api/{app_key}/sensors"),
             await client.get(f"/api/{app_key}/rules"),
+            await client.get(f"/api/{app_key}/scenes"),
         )
-        for r in (lights_r, groups_r, sensors_r, rules_r):
+        for r in (lights_r, groups_r, sensors_r, rules_r, scenes_r):
             r.raise_for_status()
 
     lights_raw = lights_r.json()
     groups_raw = groups_r.json()
     sensors_raw = sensors_r.json()
     rules_raw = rules_r.json()
+    scenes_raw = scenes_r.json()
 
     lights = [
         {
@@ -178,9 +180,22 @@ async def get_lights_and_rooms(bridge_ip: str, app_key: str) -> dict[str, Any]:
 
     deployed_rules = sum(1 for r in rules_raw.values() if r.get("name", "").startswith(RULE_PREFIX))
 
+    scenes = [
+        {
+            "id": sid,
+            "name": sdata.get("name", sid),
+            "group": sdata.get("group"),
+            "lights": sdata.get("lights", []),
+        }
+        for sid, sdata in scenes_raw.items()
+        if sdata.get("type") == "GroupScene"
+    ]
+    scenes.sort(key=lambda x: x["name"].lower())
+
     return {
         "lights": lights,
         "rooms": rooms,
+        "scenes": scenes,
         "active": flag_active,
         "deployed_rules": deployed_rules,
     }
@@ -412,6 +427,7 @@ async def deploy_animation_to_bridge(
     snap_red_blue: bool = True,
     num_steps: int = 20,
     mode: str = "random",
+    scene_map: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Write autonomous timer rules and step sensors onto the local Hue Bridge."""
     initial, steps = build_non_matching_steps(
@@ -419,25 +435,39 @@ async def deploy_animation_to_bridge(
     )
     ddx_str = _format_ddx(interval_seconds)
     default_trans = max(0, round(fade_seconds * 10))
+    scene_map = scene_map or {}
 
     await clear_animator_rules(bridge_ip, app_key)
 
     async with _client(bridge_ip) as client:
         flag_id, step_id = await _find_or_create_sensors(client, app_key)
+        scenes_raw = (await client.get(f"/api/{app_key}/scenes")).json()
 
-        # Apply initial non-matching colors to all selected bulbs.
+        def _scene_action(lid: str, col_name: str) -> dict[str, Any] | None:
+            sid = (scene_map.get(lid) or {}).get(col_name)
+            if not sid or sid not in scenes_raw:
+                return None
+            gid = scenes_raw[sid].get("group") or "0"
+            return {"address": f"/groups/{gid}/action", "method": "PUT", "body": {"scene": sid}}
+
+        # Apply initial non-matching colors (or mapped scenes) to all selected bulbs.
         for b_idx, c_idx in enumerate(initial):
+            lid = light_ids[b_idx]
             col = colors[c_idx]
-            xy = _hsv_to_xy(col.hue_deg, col.sat_pct)
-            await client.put(
-                f"/api/{app_key}/lights/{light_ids[b_idx]}/state",
-                json={
-                    "on": True,
-                    "xy": [xy["x"], xy["y"]],
-                    "effect": "none",
-                    "transitiontime": 0,
-                },
-            )
+            sc_act = _scene_action(lid, col.name)
+            if sc_act:
+                await client.put(f"/api/{app_key}{sc_act['address']}", json=sc_act["body"])
+            else:
+                xy = _hsv_to_xy(col.hue_deg, col.sat_pct)
+                await client.put(
+                    f"/api/{app_key}/lights/{lid}/state",
+                    json={
+                        "on": True,
+                        "xy": [xy["x"], xy["y"]],
+                        "effect": "none",
+                        "transitiontime": 0,
+                    },
+                )
 
         total = len(steps)
         created_rules = 0
@@ -449,7 +479,21 @@ async def deploy_animation_to_bridge(
             )
             trans = 0 if (snap_red_blue and is_red_blue) else default_trans
 
-            next_xy = _hsv_to_xy(next_col.hue_deg, next_col.sat_pct)
+            sc_act = _scene_action(lid, next_col.name)
+            if sc_act:
+                light_action = sc_act
+            else:
+                next_xy = _hsv_to_xy(next_col.hue_deg, next_col.sat_pct)
+                light_action = {
+                    "address": f"/lights/{lid}/state",
+                    "method": "PUT",
+                    "body": {
+                        "xy": [next_xy["x"], next_xy["y"]],
+                        "effect": "none",
+                        "transitiontime": trans,
+                    },
+                }
+
             rule_body = {
                 "name": f"{RULE_PREFIX}Step_{k}",
                 "conditions": [
@@ -462,15 +506,7 @@ async def deploy_animation_to_bridge(
                     },
                 ],
                 "actions": [
-                    {
-                        "address": f"/lights/{lid}/state",
-                        "method": "PUT",
-                        "body": {
-                            "xy": [next_xy["x"], next_xy["y"]],
-                            "effect": "none",
-                            "transitiontime": trans,
-                        },
-                    },
+                    light_action,
                     {
                         "address": f"/sensors/{step_id}/state",
                         "method": "PUT",
