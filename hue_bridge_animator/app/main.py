@@ -41,10 +41,19 @@ async def _stdin_listener() -> None:
         raw = line.strip()
         if not raw:
             continue
+        cfg = load_config()
+        bridge_ip = cfg.get("bridge_ip")
+        app_key = cfg.get("app_key")
+        if not bridge_ip or not app_key:
+            continue
+
         active: bool | None = None
+        effect_cmd: dict[str, Any] | None = None
         try:
             parsed = json.loads(raw)
-            if isinstance(parsed, dict) and "active" in parsed:
+            if isinstance(parsed, dict) and "effect" in parsed:
+                effect_cmd = parsed
+            elif isinstance(parsed, dict) and "active" in parsed:
                 active = bool(parsed["active"])
             elif isinstance(parsed, str):
                 active = parsed.lower() in ("start", "on", "true", "resume")
@@ -53,12 +62,25 @@ async def _stdin_listener() -> None:
         except Exception:
             active = raw.lower() in ("start", "on", "true", "resume")
 
-        if active is None:
+        if effect_cmd is not None:
+            lids = effect_cmd.get("light_ids") or (
+                [str(effect_cmd["light_id"])] if "light_id" in effect_cmd else []
+            )
+            if lids:
+                try:
+                    await apply_v2_effect(
+                        bridge_ip=bridge_ip,
+                        app_key=app_key,
+                        light_ids=[str(x) for x in lids],
+                        effect=str(effect_cmd["effect"]),
+                        speed=float(effect_cmd.get("speed", 0.5)),
+                        xy=effect_cmd.get("xy"),
+                    )
+                except Exception as exc:
+                    print(f"[stdin] Failed to apply effect: {exc}", flush=True)
             continue
-        cfg = load_config()
-        bridge_ip = cfg.get("bridge_ip")
-        app_key = cfg.get("app_key")
-        if bridge_ip and app_key:
+
+        if active is not None:
             try:
                 await set_animator_active(bridge_ip, app_key, active)
             except Exception as exc:

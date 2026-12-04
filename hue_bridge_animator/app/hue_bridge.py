@@ -347,6 +347,7 @@ async def apply_v2_effect(
     effect: str,
     color: HueColor | None = None,
     speed: float = 0.5,
+    xy: list[float] | None = None,
 ) -> dict[str, Any]:
     """Send Hue CLIP v2 effects_v2 (effect + optional color & speed) to selected v1 light IDs."""
     headers = {"hue-application-key": app_key}
@@ -379,7 +380,9 @@ async def apply_v2_effect(
             action: dict[str, Any] = {"effect": effect}
             if effect != "no_effect":
                 params: dict[str, Any] = {"speed": speed_clamped}
-                if color is not None:
+                if xy is not None and len(xy) == 2:
+                    params["color"] = {"xy": {"x": float(xy[0]), "y": float(xy[1])}}
+                elif color is not None:
                     params["color"] = {"xy": _hsv_to_xy(color.hue_deg, color.sat_pct)}
                 action["parameters"] = params
 
