@@ -172,6 +172,42 @@
       </div>
       <p id="log"></p>
     </div>
+
+    <div class="card">
+      <h2>4. Hue Firmware Effects (CLIP v2: Color + Speed)</h2>
+      <p class="sub">Send built-in Hue effects with custom color &amp; speed to the selected bulbs above (bulbs that don't support an effect are safely skipped).</p>
+      <div class="grid2">
+        <div class="field">
+          <label>Effect</label>
+          <select id="v2Effect">
+            <option value="underwater">underwater</option>
+            <option value="sparkle">sparkle</option>
+            <option value="glisten">glisten</option>
+            <option value="candle">candle</option>
+            <option value="fire">fire</option>
+            <option value="prism">prism</option>
+            <option value="opal">opal</option>
+            <option value="cosmos">cosmos</option>
+            <option value="sunbeam">sunbeam</option>
+            <option value="enchant">enchant</option>
+            <option value="no_effect">no_effect (turn off)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Effect Color</label>
+          <input id="v2Color" type="color" value="#ff1d1e" style="height: 38px; padding: 2px;" />
+        </div>
+        <div class="field">
+          <label>Speed (0.0 – 1.0): <span id="v2SpeedVal">0.50</span></label>
+          <input id="v2Speed" type="range" min="0" max="1" step="0.05" value="0.5"
+            oninput="document.getElementById('v2SpeedVal').textContent = parseFloat(this.value).toFixed(2)" />
+        </div>
+      </div>
+      <div class="row" style="margin-top: 12px;">
+        <button onclick="applyEffect()">Apply Effect to Selected Bulbs</button>
+      </div>
+      <p id="effectLog" style="font-size: 0.88rem; color: var(--muted); min-height: 20px;"></p>
+    </div>
   </div>
 
   <script>
@@ -394,6 +430,44 @@
       if (!res.ok) return setLog(data.detail || "Clear failed", true);
       setLog(`Removed ${data.deleted} animator rules from Bridge.`);
       await refreshStatus();
+    }
+
+    async function applyEffect() {
+      const light_ids = lights.filter(l => l.selected).map(l => l.id);
+      const el = document.getElementById("effectLog");
+      if (!light_ids.length) {
+        el.textContent = "Select at least one bulb above.";
+        el.style.color = "#ef4444";
+        return;
+      }
+      const effect = document.getElementById("v2Effect").value;
+      const hex = document.getElementById("v2Color").value;
+      const hsv = rgbToHsv(hex);
+      const speed = parseFloat(document.getElementById("v2Speed").value);
+
+      el.textContent = `Sending ${effect}...`;
+      el.style.color = "#8b949e";
+      const res = await fetch("./api/effect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          light_ids,
+          effect,
+          color: { name: hex, hue_deg: hsv.hue_deg, sat_pct: hsv.sat_pct },
+          speed,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        el.textContent = data.detail || "Effect failed";
+        el.style.color = "#ef4444";
+        return;
+      }
+      const skipMsg = data.skipped.length
+        ? ` | Skipped ${data.skipped.length}: ${data.skipped.map(s => s.id + " (" + s.reason + ")").join(", ")}`
+        : "";
+      el.textContent = `Applied '${data.effect}' (speed ${data.speed}) to ${data.updated.length} bulb(s)${skipMsg}.`;
+      el.style.color = "#22c55e";
     }
 
     renderPalette();

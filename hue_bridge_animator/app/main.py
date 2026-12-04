@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.hue_bridge import (
     HueColor,
+    apply_v2_effect,
     clear_animator_rules,
     deploy_animation_to_bridge,
     discover_bridges,
@@ -50,6 +51,13 @@ class DeployRequest(BaseModel):
 
 class ToggleRequest(BaseModel):
     active: bool
+
+
+class EffectRequest(BaseModel):
+    light_ids: list[str]
+    effect: str
+    color: ColorInput | None = None
+    speed: float = Field(default=0.5, ge=0.0, le=1.0)
 
 
 @app.get("/")
@@ -142,5 +150,31 @@ async def api_clear() -> dict[str, Any]:
     try:
         deleted = await clear_animator_rules(bridge_ip, app_key)
         return {"ok": True, "deleted": deleted}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/effect")
+async def api_effect(req: EffectRequest) -> dict[str, Any]:
+    cfg = load_config()
+    bridge_ip = cfg.get("bridge_ip")
+    app_key = cfg.get("app_key")
+    if not bridge_ip or not app_key:
+        raise HTTPException(status_code=400, detail="Bridge not paired yet.")
+    color = (
+        HueColor(name=req.color.name, hue_deg=req.color.hue_deg, sat_pct=req.color.sat_pct)
+        if req.color
+        else None
+    )
+    try:
+        res = await apply_v2_effect(
+            bridge_ip=bridge_ip,
+            app_key=app_key,
+            light_ids=req.light_ids,
+            effect=req.effect,
+            color=color,
+            speed=req.speed,
+        )
+        return {"ok": True, **res}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

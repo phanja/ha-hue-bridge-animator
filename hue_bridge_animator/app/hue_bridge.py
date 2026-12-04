@@ -321,6 +321,80 @@ async def set_animator_active(bridge_ip: str, app_key: str, active: bool) -> Non
             await client.put(f"/api/{app_key}/sensors/{step_id}/state", json={"status": 0})
 
 
+def _hsv_to_xy(hue_deg: float, sat_pct: float) -> dict[str, float]:
+    """Convert HSV (v=1.0) to CIE 1931 xy for Hue CLIP v2."""
+    import colorsys
+
+    r, g, b = colorsys.hsv_to_rgb((hue_deg % 360.0) / 360.0, max(0.0, min(1.0, sat_pct / 100.0)), 1.0)
+
+    def _lin(c: float) -> float:
+        return ((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92
+
+    rl, gl, bl = _lin(r), _lin(g), _lin(b)
+    x_val = rl * 0.664511 + gl * 0.154324 + bl * 0.162028
+    y_val = rl * 0.283881 + gl * 0.668433 + bl * 0.047685
+    z_val = rl * 0.000088 + gl * 0.072310 + bl * 0.986039
+    total = x_val + y_val + z_val
+    if total == 0:
+        return {"x": 0.3127, "y": 0.3290}
+    return {"x": round(x_val / total, 4), "y": round(y_val / total, 4)}
+
+
+async def apply_v2_effect(
+    bridge_ip: str,
+    app_key: str,
+    light_ids: list[str],
+    effect: str,
+    color: HueColor | None = None,
+    speed: float = 0.5,
+) -> dict[str, Any]:
+    """Send Hue CLIP v2 effects_v2 (effect + optional color & speed) to selected v1 light IDs."""
+    headers = {"hue-application-key": app_key}
+    async with _client(bridge_ip) as client:
+        v2_resp = await client.get("/clip/v2/resource/light", headers=headers)
+        v2_resp.raise_for_status()
+        v2_lights = v2_resp.json().get("data", [])
+
+        v1_to_v2: dict[str, dict[str, Any]] = {}
+        for item in v2_lights:
+            id_v1 = item.get("id_v1", "")
+            if id_v1.startswith("/lights/"):
+                v1_to_v2[id_v1.split("/")[-1]] = item
+
+        updated: list[str] = []
+        skipped: list[dict[str, str]] = []
+        speed_clamped = max(0.0, min(1.0, float(speed)))
+
+        for lid in light_ids:
+            v2_item = v1_to_v2.get(lid)
+            if not v2_item:
+                skipped.append({"id": lid, "reason": "Not found in CLIP v2"})
+                continue
+
+            supported = v2_item.get("effects_v2", {}).get("status", {}).get("effect_values", [])
+            if effect != "no_effect" and supported and effect not in supported:
+                skipped.append({"id": lid, "reason": f"Does not support '{effect}'"})
+                continue
+
+            action: dict[str, Any] = {"effect": effect}
+            if effect != "no_effect":
+                params: dict[str, Any] = {"speed": speed_clamped}
+                if color is not None:
+                    params["color"] = {"xy": _hsv_to_xy(color.hue_deg, color.sat_pct)}
+                action["parameters"] = params
+
+            payload = {"on": {"on": True}, "effects_v2": {"action": action}}
+            put_resp = await client.put(
+                f"/clip/v2/resource/light/{v2_item['id']}",
+                headers=headers,
+                json=payload,
+            )
+            put_resp.raise_for_status()
+            updated.append(lid)
+
+    return {"updated": updated, "skipped": skipped, "effect": effect, "speed": speed_clamped}
+
+
 async def deploy_animation_to_bridge(
     bridge_ip: str,
     app_key: str,
