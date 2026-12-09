@@ -118,9 +118,10 @@ class DeployRequest(BaseModel):
     max_interval_seconds: int | None = Field(default=None, ge=1, le=300)
     fade_seconds: float = Field(default=1.0, ge=0.0, le=10.0)
     snap_red_blue: bool = True
-    num_steps: int = Field(default=20, ge=4, le=40)
+    num_steps: int = Field(default=20, ge=4, le=120)
     mode: str = Field(default="random")
     scene_map: dict[str, dict[str, str]] = Field(default_factory=dict)
+    avoid_yellow_green: bool = False
 
 
 class ToggleRequest(BaseModel):
@@ -202,6 +203,7 @@ async def api_deploy(req: DeployRequest) -> dict[str, Any]:
             num_steps=req.num_steps,
             mode=req.mode,
             scene_map=req.scene_map,
+            avoid_yellow_green=req.avoid_yellow_green,
         )
         cfg["last_deploy"] = req.model_dump()
         save_config(cfg)

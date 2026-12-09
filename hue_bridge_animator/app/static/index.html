@@ -159,13 +159,18 @@
         </div>
         <div class="field">
           <label>Bridge Loop Steps</label>
-          <input id="steps" type="number" min="4" max="40" value="20" />
+          <input id="steps" type="number" min="4" max="120" value="60" />
         </div>
       </div>
 
       <label class="row" style="margin: 12px 0; cursor: pointer;">
         <input id="snapRedBlue" type="checkbox" checked />
         <span>Instant snap on Red ↔ Blue transitions (prevents purple fade)</span>
+      </label>
+
+      <label class="row" style="margin: 0 0 12px; cursor: pointer;">
+        <input id="avoidYellowGreen" type="checkbox" />
+        <span>Avoid Yellow next to Green</span>
       </label>
 
       <details style="margin: 12px 0;">
@@ -430,6 +435,7 @@
         if (saved.num_steps != null) document.getElementById("steps").value = saved.num_steps;
         if (saved.mode) document.getElementById("mode").value = saved.mode;
         if (saved.snap_red_blue != null) document.getElementById("snapRedBlue").checked = saved.snap_red_blue;
+        if (saved.avoid_yellow_green != null) document.getElementById("avoidYellowGreen").checked = saved.avoid_yellow_green;
         if (saved.scene_map) sceneMap = saved.scene_map;
         if (Array.isArray(saved.colors) && saved.colors.length >= 2) {
           palette = saved.colors.map(c => ({
@@ -516,6 +522,7 @@
           num_steps: parseInt(document.getElementById("steps").value, 10),
           mode: document.getElementById("mode").value,
           scene_map: sceneMap,
+          avoid_yellow_green: document.getElementById("avoidYellowGreen").checked,
         }),
       });
       const data = await res.json();
