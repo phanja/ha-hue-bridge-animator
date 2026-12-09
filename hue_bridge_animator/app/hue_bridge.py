@@ -213,6 +213,7 @@ def build_non_matching_steps(
     num_steps: int = 20,
     mode: str = "random",
     avoid_yellow_green: bool = False,
+    avoid_yellow_green_lights: list[str] | None = None,
 ) -> tuple[list[int], list[tuple[str, int, int]]]:
     """Generate initial color indices and a sequence of (light_id, prev_c, next_c) steps
     where adjacent bulbs never share the same color."""
@@ -225,9 +226,12 @@ def build_non_matching_steps(
 
     yellow_indices = {i for i, c in enumerate(colors) if 35.0 <= (c.hue_deg % 360.0) < 75.0}
     green_indices = {i for i, c in enumerate(colors) if 80.0 <= (c.hue_deg % 360.0) < 170.0}
+    yg_set = set(avoid_yellow_green_lights or [])
 
-    def _yg_conflict(c1: int, c2: int) -> bool:
+    def _yg_conflict(bi1: int, c1: int, bi2: int, c2: int) -> bool:
         if not avoid_yellow_green:
+            return False
+        if yg_set and light_ids[bi1] not in yg_set and light_ids[bi2] not in yg_set:
             return False
         return (c1 in yellow_indices and c2 in green_indices) or (
             c1 in green_indices and c2 in yellow_indices
@@ -263,9 +267,9 @@ def build_non_matching_steps(
             for nc in range(n_colors):
                 if nc == cur_c:
                     continue
-                if bi > 0 and (nc == st[bi - 1] or _yg_conflict(nc, st[bi - 1])):
+                if bi > 0 and (nc == st[bi - 1] or _yg_conflict(bi, nc, bi - 1, st[bi - 1])):
                     continue
-                if bi < n_bulbs - 1 and (nc == st[bi + 1] or _yg_conflict(nc, st[bi + 1])):
+                if bi < n_bulbs - 1 and (nc == st[bi + 1] or _yg_conflict(bi, nc, bi + 1, st[bi + 1])):
                     continue
                 moves.append((bi, nc))
         return moves
@@ -318,9 +322,9 @@ def build_non_matching_steps(
                 for nc in range(n_colors):
                     if nc == cur_t[bi]:
                         continue
-                    if bi > 0 and (nc == cur_t[bi - 1] or _yg_conflict(nc, cur_t[bi - 1])):
+                    if bi > 0 and (nc == cur_t[bi - 1] or _yg_conflict(bi, nc, bi - 1, cur_t[bi - 1])):
                         continue
-                    if bi < n_bulbs - 1 and (nc == cur_t[bi + 1] or _yg_conflict(nc, cur_t[bi + 1])):
+                    if bi < n_bulbs - 1 and (nc == cur_t[bi + 1] or _yg_conflict(bi, nc, bi + 1, cur_t[bi + 1])):
                         continue
                     nxt = list(cur_t)
                     nxt[bi] = nc
@@ -496,6 +500,7 @@ async def deploy_animation_to_bridge(
     mode: str = "random",
     scene_map: dict[str, dict[str, str]] | None = None,
     avoid_yellow_green: bool = False,
+    avoid_yellow_green_lights: list[str] | None = None,
 ) -> dict[str, Any]:
     """Write autonomous timer rules and step sensors onto the local Hue Bridge."""
     initial, steps = build_non_matching_steps(
@@ -504,6 +509,7 @@ async def deploy_animation_to_bridge(
         num_steps=num_steps,
         mode=mode,
         avoid_yellow_green=avoid_yellow_green,
+        avoid_yellow_green_lights=avoid_yellow_green_lights,
     )
     lo = min_interval_seconds if min_interval_seconds is not None else interval_seconds
     hi = max_interval_seconds if max_interval_seconds is not None else interval_seconds
