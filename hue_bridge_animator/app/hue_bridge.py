@@ -285,6 +285,7 @@ def build_non_matching_steps(
         return moves
 
     seen_per_bulb: list[set[int]] = [{state[i]} for i in range(n_bulbs)]
+    prev_color_per_bulb: list[int] = [-1] * n_bulbs
     last_bulb = -1
     for _ in range(num_steps):
         all_moves = _valid_moves_for(state)
@@ -305,7 +306,11 @@ def build_non_matching_steps(
                 if ymoves:
                     all_moves = ymoves
 
-        # Encourage each bulb to visit all colors evenly.
+        # Encourage each bulb to visit all colors evenly and avoid A -> B -> A bouncing.
+        no_bounce = [(bi, nc) for bi, nc in all_moves if nc != prev_color_per_bulb[bi]]
+        if no_bounce:
+            all_moves = no_bounce
+
         unvisited_moves = [(bi, nc) for bi, nc in all_moves if nc not in seen_per_bulb[bi]]
         if unvisited_moves:
             all_moves = unvisited_moves
@@ -319,6 +324,7 @@ def build_non_matching_steps(
         b_idx, next_c = random.choice(all_moves)
         cur_c = state[b_idx]
         last_bulb = b_idx
+        prev_color_per_bulb[b_idx] = cur_c
         state[b_idx] = next_c
         seen_per_bulb[b_idx].add(next_c)
         if len(seen_per_bulb[b_idx]) == n_colors:
