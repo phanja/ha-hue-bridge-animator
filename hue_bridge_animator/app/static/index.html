@@ -169,11 +169,6 @@
       </label>
 
       <label class="row" style="margin: 0 0 12px; cursor: pointer;">
-        <input id="avoidYellowGreen" type="checkbox" />
-        <span>Avoid Yellow next to Green</span>
-      </label>
-
-      <label class="row" style="margin: 0 0 12px; cursor: pointer;">
         <input id="maxOneYellow" type="checkbox" checked />
         <span>Max 1 Yellow at a time (all bulbs cycle all 4 colors)</span>
       </label>
@@ -440,7 +435,6 @@
         if (saved.num_steps != null) document.getElementById("steps").value = saved.num_steps;
         if (saved.mode) document.getElementById("mode").value = saved.mode;
         if (saved.snap_red_blue != null) document.getElementById("snapRedBlue").checked = saved.snap_red_blue;
-        if (saved.avoid_yellow_green != null) document.getElementById("avoidYellowGreen").checked = saved.avoid_yellow_green;
         if (saved.max_one_yellow != null) document.getElementById("maxOneYellow").checked = saved.max_one_yellow;
         if (saved.scene_map) sceneMap = saved.scene_map;
         if (Array.isArray(saved.colors) && saved.colors.length >= 2) {
@@ -528,7 +522,6 @@
           num_steps: parseInt(document.getElementById("steps").value, 10),
           mode: document.getElementById("mode").value,
           scene_map: sceneMap,
-          avoid_yellow_green: document.getElementById("avoidYellowGreen").checked,
           max_one_yellow: document.getElementById("maxOneYellow").checked,
         }),
       });

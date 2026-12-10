@@ -1,5 +1,5 @@
 name: "Hue Bridge Animator"
-version: "0.8.2"
+version: "0.8.3"
 slug: "hue_bridge_animator"
 description: "Build and deploy autonomous color animations directly onto your local Philips Hue Bridge."
 arch:
