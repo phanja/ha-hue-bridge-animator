@@ -213,6 +213,7 @@ def build_non_matching_steps(
     num_steps: int = 20,
     mode: str = "random",
     max_one_yellow: bool = False,
+    max_one_green: bool = False,
 ) -> tuple[list[int], list[tuple[str, int, int]]]:
     """Generate initial color indices and a sequence of (light_id, prev_c, next_c) steps
     where adjacent bulbs never share the same color."""
@@ -224,6 +225,7 @@ def build_non_matching_steps(
         raise ValueError("Need at least 2 colors to avoid matching neighbors.")
 
     yellow_indices = {i for i, c in enumerate(colors) if 35.0 <= (c.hue_deg % 360.0) < 75.0}
+    green_indices = {i for i, c in enumerate(colors) if 80.0 <= (c.hue_deg % 360.0) < 170.0}
 
     state = [i % n_colors for i in range(n_bulbs)]
     initial = list(state)
@@ -244,8 +246,9 @@ def build_non_matching_steps(
 
     def _valid_moves_for(st: list[int]) -> list[tuple[int, int]]:
         moves: list[tuple[int, int]] = []
+        capped_mode = max_one_yellow or max_one_green
         for bi in range(n_bulbs):
-            if not max_one_yellow and n_bulbs > n_colors and st.count(st[bi]) < 2:
+            if not capped_mode and n_bulbs > n_colors and st.count(st[bi]) < 2:
                 continue
             cur_c = st[bi]
             for nc in range(n_colors):
@@ -257,8 +260,10 @@ def build_non_matching_steps(
                     continue
                 nxt = list(st)
                 nxt[bi] = nc
-                if max_one_yellow:
-                    if any(nxt.count(yi) > 1 for yi in yellow_indices):
+                if capped_mode:
+                    if max_one_yellow and any(nxt.count(yi) > 1 for yi in yellow_indices):
+                        continue
+                    if max_one_green and any(nxt.count(gi) > 1 for gi in green_indices):
                         continue
                     if n_colors >= 4 and any(nxt.count(c) > 2 for c in range(n_colors)):
                         continue
@@ -270,9 +275,9 @@ def build_non_matching_steps(
     seen_per_bulb: list[set[int]] = [{state[i]} for i in range(n_bulbs)]
     prev_color_per_bulb: list[int] = [-1] * n_bulbs
     last_bulb = -1
+    capped_mode = max_one_yellow or max_one_green
     for _ in range(num_steps):
         all_moves = _valid_moves_for(state)
-        # Filter out moves that lead to a dead-end state (0 outgoing moves)
         safe_moves = []
         for bi, nc in all_moves:
             nxt = list(state)
@@ -282,12 +287,14 @@ def build_non_matching_steps(
         if safe_moves:
             all_moves = safe_moves
 
-        if max_one_yellow and yellow_indices:
-            # If Yellow is currently absent, prefer bringing Yellow onto a bulb.
-            if all(state.count(yi) == 0 for yi in yellow_indices):
-                ymoves = [(bi, nc) for bi, nc in all_moves if nc in yellow_indices]
-                if ymoves:
-                    all_moves = ymoves
+        if max_one_yellow and yellow_indices and all(state.count(yi) == 0 for yi in yellow_indices):
+            ymoves = [(bi, nc) for bi, nc in all_moves if nc in yellow_indices]
+            if ymoves:
+                all_moves = ymoves
+        elif max_one_green and green_indices and all(state.count(gi) == 0 for gi in green_indices):
+            gmoves = [(bi, nc) for bi, nc in all_moves if nc in green_indices]
+            if gmoves:
+                all_moves = gmoves
 
         # Encourage each bulb to visit all colors evenly and avoid A -> B -> A bouncing.
         no_bounce = [(bi, nc) for bi, nc in all_moves if nc != prev_color_per_bulb[bi]]
@@ -315,7 +322,7 @@ def build_non_matching_steps(
         steps.append((light_ids[b_idx], cur_c, next_c))
 
     # Close the cycle back to `initial` via BFS so wrap-around preserves all invariants.
-    if (n_bulbs > n_colors or max_one_yellow) and tuple(state) != tuple(initial):
+    if (n_bulbs > n_colors or capped_mode) and tuple(state) != tuple(initial):
         from collections import deque
 
         start_t = tuple(state)
@@ -332,7 +339,7 @@ def build_non_matching_steps(
             if len(path) >= 12:
                 continue
             for bi in range(n_bulbs):
-                if not max_one_yellow and cur_t.count(cur_t[bi]) < 2:
+                if not capped_mode and cur_t.count(cur_t[bi]) < 2:
                     continue
                 for nc in range(n_colors):
                     if nc == cur_t[bi]:
@@ -343,8 +350,10 @@ def build_non_matching_steps(
                         continue
                     nxt = list(cur_t)
                     nxt[bi] = nc
-                    if max_one_yellow:
-                        if any(nxt.count(yi) > 1 for yi in yellow_indices):
+                    if capped_mode:
+                        if max_one_yellow and any(nxt.count(yi) > 1 for yi in yellow_indices):
+                            continue
+                        if max_one_green and any(nxt.count(gi) > 1 for gi in green_indices):
                             continue
                         if n_colors >= 4 and any(nxt.count(c) > 2 for c in range(n_colors)):
                             continue
@@ -522,6 +531,7 @@ async def deploy_animation_to_bridge(
     mode: str = "random",
     scene_map: dict[str, dict[str, str]] | None = None,
     max_one_yellow: bool = False,
+    max_one_green: bool = False,
 ) -> dict[str, Any]:
     """Write autonomous timer rules and step sensors onto the local Hue Bridge."""
     initial, steps = build_non_matching_steps(
@@ -530,6 +540,7 @@ async def deploy_animation_to_bridge(
         num_steps=num_steps,
         mode=mode,
         max_one_yellow=max_one_yellow,
+        max_one_green=max_one_green,
     )
     lo = min_interval_seconds if min_interval_seconds is not None else interval_seconds
     hi = max_interval_seconds if max_interval_seconds is not None else interval_seconds

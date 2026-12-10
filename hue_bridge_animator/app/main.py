@@ -122,6 +122,7 @@ class DeployRequest(BaseModel):
     mode: str = Field(default="random")
     scene_map: dict[str, dict[str, str]] = Field(default_factory=dict)
     max_one_yellow: bool = False
+    max_one_green: bool = False
 
 
 class ToggleRequest(BaseModel):
@@ -207,6 +208,7 @@ async def api_deploy(req: DeployRequest) -> dict[str, Any]:
             mode=req.mode,
             scene_map=req.scene_map,
             max_one_yellow=req.max_one_yellow,
+            max_one_green=req.max_one_green,
         )
         cfg["last_deploy"] = req.model_dump()
         save_config(cfg)
