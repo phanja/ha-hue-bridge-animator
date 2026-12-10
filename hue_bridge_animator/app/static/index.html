@@ -173,6 +173,11 @@
         <span>Avoid Yellow next to Green</span>
       </label>
 
+      <label class="row" style="margin: 0 0 12px; cursor: pointer;">
+        <input id="maxOneYellow" type="checkbox" checked />
+        <span>Max 1 Yellow at a time (all bulbs cycle all 4 colors)</span>
+      </label>
+
       <details style="margin: 12px 0;">
         <summary style="cursor: pointer; color: var(--muted); font-size: 0.9rem;">Optional: Map Bulb + Color to a Hue Zone Scene (e.g. Underwater scenes)</summary>
         <div id="sceneMapBox" style="margin-top: 10px; display: grid; gap: 8px;"></div>
@@ -436,6 +441,7 @@
         if (saved.mode) document.getElementById("mode").value = saved.mode;
         if (saved.snap_red_blue != null) document.getElementById("snapRedBlue").checked = saved.snap_red_blue;
         if (saved.avoid_yellow_green != null) document.getElementById("avoidYellowGreen").checked = saved.avoid_yellow_green;
+        if (saved.max_one_yellow != null) document.getElementById("maxOneYellow").checked = saved.max_one_yellow;
         if (saved.scene_map) sceneMap = saved.scene_map;
         if (Array.isArray(saved.colors) && saved.colors.length >= 2) {
           palette = saved.colors.map(c => ({
@@ -523,6 +529,7 @@
           mode: document.getElementById("mode").value,
           scene_map: sceneMap,
           avoid_yellow_green: document.getElementById("avoidYellowGreen").checked,
+          max_one_yellow: document.getElementById("maxOneYellow").checked,
         }),
       });
       const data = await res.json();

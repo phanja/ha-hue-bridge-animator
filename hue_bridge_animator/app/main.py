@@ -123,6 +123,7 @@ class DeployRequest(BaseModel):
     scene_map: dict[str, dict[str, str]] = Field(default_factory=dict)
     avoid_yellow_green: bool = False
     avoid_yellow_green_lights: list[str] = Field(default_factory=list)
+    max_one_yellow: bool = False
 
 
 class ToggleRequest(BaseModel):
@@ -206,6 +207,7 @@ async def api_deploy(req: DeployRequest) -> dict[str, Any]:
             scene_map=req.scene_map,
             avoid_yellow_green=req.avoid_yellow_green,
             avoid_yellow_green_lights=req.avoid_yellow_green_lights,
+            max_one_yellow=req.max_one_yellow,
         )
         cfg["last_deploy"] = req.model_dump()
         save_config(cfg)
