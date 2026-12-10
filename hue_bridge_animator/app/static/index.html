@@ -174,8 +174,13 @@
       </label>
 
       <label class="row" style="margin: 0 0 12px; cursor: pointer;">
-        <input id="maxOneGreen" type="checkbox" checked />
+        <input id="maxOneGreen" type="checkbox" />
         <span>Max 1 Green at a time (mostly Red &amp; Blue)</span>
+      </label>
+
+      <label class="row" style="margin: 0 0 12px; cursor: pointer;">
+        <input id="maxOneBlue" type="checkbox" checked />
+        <span>Max 1 Blue at a time (mostly Red &amp; Green)</span>
       </label>
 
       <details style="margin: 12px 0;">
@@ -442,6 +447,7 @@
         if (saved.snap_red_blue != null) document.getElementById("snapRedBlue").checked = saved.snap_red_blue;
         if (saved.max_one_yellow != null) document.getElementById("maxOneYellow").checked = saved.max_one_yellow;
         if (saved.max_one_green != null) document.getElementById("maxOneGreen").checked = saved.max_one_green;
+        if (saved.max_one_blue != null) document.getElementById("maxOneBlue").checked = saved.max_one_blue;
         if (saved.scene_map) sceneMap = saved.scene_map;
         if (Array.isArray(saved.colors) && saved.colors.length >= 2) {
           palette = saved.colors.map(c => ({
@@ -530,6 +536,7 @@
           scene_map: sceneMap,
           max_one_yellow: document.getElementById("maxOneYellow").checked,
           max_one_green: document.getElementById("maxOneGreen").checked,
+          max_one_blue: document.getElementById("maxOneBlue").checked,
         }),
       });
       const data = await res.json();
